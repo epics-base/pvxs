@@ -88,10 +88,32 @@ RemoteError::~RemoteError() {}
 
 Finished::~Finished() {}
 
-Connected::Connected(const std::string& peerName)
+namespace {
+
+// Not used internally.  Exists only to maintain legacy Connected(peer) constructor.
+struct ServerAnonCredentials final : public ServerCredentials {
+    std::shared_ptr<const std::set<std::string> > noRoles;
+    ServerAnonCredentials(const std::string& peerName)
+        :noRoles(std::make_shared<decltype(noRoles)::element_type>())
+    {
+        method = account = "anonymous";
+        peer = peerName;
+    }
+
+    std::shared_ptr<const std::set<std::string> > rolesConst() const override final {
+        return noRoles;
+    }
+};
+
+} // namespace
+
+Connected::Connected(const std::string& peerName,
+                     const epicsTime& time,
+                     const std::shared_ptr<const pvxs::client::ServerCredentials> &cred)
     :std::runtime_error("Connected")
     ,peerName(peerName)
-    ,time(epicsTime::getCurrent())
+    ,time(time)
+    ,cred(cred ? cred : std::make_shared<ServerAnonCredentials>(peerName))
 {}
 
 Connected::~Connected() {}
@@ -190,9 +212,10 @@ void Channel::disconnect(const std::shared_ptr<Channel>& self)
 
     auto conns(connectors); // copy list
 
+    Disconnect evt;
     for(auto& interested : conns) {
         if(interested->_connected.exchange(false, std::memory_order_relaxed) && interested->_onDis)
-            interested->_onDis();
+            interested->_onDis(evt);
     }
 
     auto ops(std::move(opByIOID));
@@ -239,6 +262,15 @@ bool ConnectImpl::connected() const
 {
     return _connected.load(std::memory_order_relaxed);
 }
+std::shared_ptr<const ServerCredentials> ConnectImpl::peerCred() const
+{
+    std::shared_ptr<const ServerCredentials> ret;
+    loop.call([this, &ret](){
+        if(chan && chan->conn && chan->conn->state==ConnBase::Connected)
+            ret = chan->conn->cred;
+    });
+    return ret;
+}
 
 std::shared_ptr<Connect> ConnectBuilder::exec()
 {
@@ -274,10 +306,13 @@ std::shared_ptr<Connect> ConnectBuilder::exec()
         op->chan = Channel::build(context, op->_name, server);
 
         bool cur = op->_connected = op->chan->state==Channel::Active;
-        if(cur && op->_onConn)
-            op->_onConn();
-        else if(!cur && op->_onDis)
-            op->_onDis();
+        if(cur && op->_onConn) {
+            auto& conn = op->chan->conn;
+            Connected evt(conn->peerName, conn->connTime, conn->cred);
+            op->_onConn(evt);
+        } else if(!cur && op->_onDis) {
+            op->_onDis(Disconnect());
+        }
 
         op->chan->connectors.push_back(op.get());
     });

@@ -7,11 +7,23 @@
 #include <pvxs/log.h>
 #include "clientimpl.h"
 
+typedef epicsGuard<epicsMutex> Guard;
+typedef epicsGuardRelease<epicsMutex> UnGuard;
+
 namespace pvxs {
 namespace client {
 
 DEFINE_LOGGER(io, "pvxs.client.io");
 DEFINE_LOGGER(remote, "pvxs.remote.log");
+
+struct ServerCredentialsImpl final : ServerCredentials {
+    RolesCache rcache;
+
+    virtual ~ServerCredentialsImpl() {}
+    virtual std::shared_ptr<const std::set<std::string>> rolesConst() const override {
+        return rcache.rolesFor(method!="anonymous" ? account : std::string());
+    }
+};
 
 Connection::Connection(const std::shared_ptr<ContextImpl>& context,
                        const SockAddr& peerAddr,
@@ -143,7 +155,12 @@ void Connection::bevEvent(short events)
 
     if(bev && (events&BEV_EVENT_CONNECTED)) {
         log_debug_printf(io, "Connected to %s\n", peerName.c_str());
+        connTime = epicsTime::getCurrent();
 
+        auto peerCred(std::make_shared<ServerCredentialsImpl>());
+        peerCred->peer = peerName;
+            peerCred->method = "anonymous";
+        cred = std::move(peerCred);
         {
             // after async connect() to avoid winsock specific race.
             auto fd(bufferevent_getfd(bev.get()));
@@ -405,9 +422,10 @@ void Connection::handle_CREATE_CHANNEL()
 
         auto conns(chan->connectors); // copy list
 
+        struct Connected connEvt(peerName, connTime, cred);
         for(auto& conn : conns) {
             if(!conn->_connected.exchange(true, std::memory_order_relaxed) && conn->_onConn)
-                conn->_onConn();
+                conn->_onConn(connEvt);
         }
     }
 }

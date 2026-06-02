@@ -46,6 +46,9 @@ typedef gid_t osi_gid_t;
 
 #include "utilpvt.h"
 
+typedef epicsGuard<epicsMutex> Guard;
+typedef epicsGuardRelease<epicsMutex> UnGuard;
+
 namespace pvxs {
 namespace impl {
 
@@ -190,5 +193,22 @@ void osdGetRoles(const std::string& account, std::set<std::string>& roles)
     roles.insert(account);
 }
 #endif
+
+std::shared_ptr<const std::set<std::string> > RolesCache::rolesFor(const std::string &acct) const {
+    Guard G(lock);
+    auto ret(_roles);
+    if(!ret || acct!=account) {
+        {
+            UnGuard U(G);
+            auto scratch(std::make_shared<std::set<std::string>>());
+            if(!acct.empty())
+                osdGetRoles(acct, *scratch);
+            ret = scratch;
+        }
+        _roles = ret;
+        account = acct;
+    }
+    return ret;
+}
 
 }} // namespace pvxs::impl
