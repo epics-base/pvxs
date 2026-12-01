@@ -3,6 +3,16 @@
 Release Notes
 =============
 
+1.5.4 (UNRELEASED)
+------------------
+
+- Update bundled libevent to 2.2.2
+- Use the most recent snapshot of network interfaces in UDPManager (Abraham Wolk)
+- Documentation updates (Rémi Nicole)
+- server: Adjust TCP listener backlog (Derek Steinkamp)
+- ioc: single PUT writes only a value the client marked (Sang Woo Kim)
+
+
 1.5.3 (Sept 2026)
 -----------------
 

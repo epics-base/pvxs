@@ -101,7 +101,7 @@ These may be composed.  eg.
 With a non-const Value, a successful lookup of a Union field modifies the Union
 to select the chosen field.
 
-.. note:: Since UNRELEASED A leading "->" may be omitted when beginning
+.. note:: Since 1.5.3 A leading "->" may be omitted when beginning
           lookup at a Union.  eg. "->booleanValue" may be replaced with
           "booleanValue".
 
