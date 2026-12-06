@@ -3,8 +3,8 @@
 Release Notes
 =============
 
-1.5.4 (UNRELEASED)
-------------------
+1.5.4 (Dec 2026)
+----------------
 
 - Update bundled libevent to 2.2.2
 - Use the most recent snapshot of network interfaces in UDPManager (Abraham Wolk)
