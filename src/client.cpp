@@ -624,6 +624,7 @@ ContextImpl::ContextImpl(const Config& conf, const evbase& tcp_loop)
             saddr.setAddress(addr.c_str(), effective.tcp_port);
         }catch(std::runtime_error& e) {
             log_err_printf(setup, "%s  Ignoring...\n", e.what());
+            continue;
         }
 
         log_info_printf(io, "Searching to TCP %s\n", saddr.tostring().c_str());

@@ -213,13 +213,26 @@ void testDNS()
             conf.expand();
         });
     }
+    {
+        // an unresolvable name server is skipped, it must not abort the context
+        client::Config conf;
+        conf.nameServers.push_back("127.0.0.1");
+        conf.nameServers.push_back("16name.invalid"); // expect failure unless host resolver is hijacking
+        conf.autoAddrList = false;
+        try {
+            auto ctxt(conf.build());
+            testPass("context with unresolvable name server");
+        } catch(std::exception& e) {
+            testFail("context with unresolvable name server: %s", e.what());
+        }
+    }
 }
 
 } // namespace
 
 MAIN(testconfig)
 {
-    testPlan(35);
+    testPlan(36);
     testSetup();
     testDefs();
     logger_config_env();
