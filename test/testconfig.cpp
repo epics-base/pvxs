@@ -209,9 +209,8 @@ void testDNS()
         client::Config conf;
         conf.addressList.push_back("16name.invalid"); // expect failure unless host resolver is hijacking
         conf.autoAddrList = false;
-        testThrowsMatch<std::runtime_error>(".*resolving.*16name\\.invalid.*", [&] {
-            conf.expand();
-        });
+        conf.expand();
+        testArrEq(conf.addressList, expect)<<" empty address list";
     }
     {
         // an unresolvable name server is skipped, it must not abort the context

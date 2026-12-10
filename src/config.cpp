@@ -286,9 +286,6 @@ std::vector<SockEndpoint> parseAddresses(const std::vector<std::string>& addrs)
             continue;
         }
     }
-    if(!addrs.empty() && ret.empty() && firsterr) {
-        std::rethrow_exception(firsterr);
-    }
     return ret;
 }
 
