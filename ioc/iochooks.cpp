@@ -326,6 +326,7 @@ void pvxrefdiff() {
 
 static
 void pvxsInitHook(initHookState theInitHookState) noexcept {
+try {
     switch(theInitHookState) {
 #ifdef USE_PREPARE_CLEANUP_HOOKS
     case initHookAfterPrepareDatabase: // test only
@@ -400,6 +401,10 @@ void pvxsInitHook(initHookState theInitHookState) noexcept {
     default:
         break;
     }
+}catch(std::exception&e){
+    fprintf(stderr, ERL_ERROR ": Unhandled exc during %s.  iocInit() incomplete: %s\n",
+            __func__, e.what());
+}
 }
 
 }
@@ -506,7 +511,7 @@ void pvxsBaseRegistrar() noexcept {
             pvalink_enable();
         }
     } catch (std::exception& e) {
-        fprintf(stderr, "Error in %s : %s\n", __func__, e.what());
+        fprintf(stderr, ERL_ERROR ": in %s iocInit incomplete : %s\n", __func__, e.what());
     }
 }
 } // namespace
