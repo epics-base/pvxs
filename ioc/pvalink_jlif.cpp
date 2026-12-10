@@ -222,7 +222,10 @@ jlif_result pva_parse_end_map(jlink *pjlink) noexcept
 
 struct lset* pva_get_lset(const jlink *pjlink) noexcept
 {
-    return &pva_lset;
+    if(linkGlobal)
+        return &pva_lset;
+    else
+        return nullptr; // initialization incomplete due to previous error.
 }
 
 void pva_report(const jlink *rpjlink, int lvl, int indent) noexcept
