@@ -7,6 +7,10 @@
  *
  */
 
+#include <asLib.h>
+#include <dbAccess.h>
+#include <epicsAssert.h>
+
 #include <utilpvt.h>
 
 #include "credentials.h"
@@ -40,8 +44,23 @@ Credentials::Credentials(const server::ClientCredentials& clientCredentials) {
         cred.emplace_back(SB() << clientCredentials.method << '/' << clientCredentials.account);
     }
 
-    for (const auto& role: clientCredentials.roles()) {
-        cred.emplace_back(SB() << "role/" << role);
+    if(asActive) {
+        for (const auto& role: clientCredentials.roles()) {
+            cred.emplace_back(SB() << "role/" << role);
+        }
+    } else {
+        // NOTE: skipping roles() lookup when asLib is not, and never will be, loaded.
+        // if asActive is found to be false after asInit() is called during iocInit(),
+        // then asLib can never be activated, and the roles list will never be used.
+        // So there is no loss of security to skip this somewhat expensive roles lookup.
+        //
+        // As of epics-base 7.0.14...
+        //  asInit() is called before initHookAfterScanInit.
+        //  interruptAccept is set after initHookAtIocRun
+        //  the QSRV Server is called during initHookAfterIocRunning.
+        //  no Credentials should be created until a client connects.
+        if(!interruptAccept)
+            throw std::logic_error("Credentials created too early");
     }
 }
 } // pvxs
