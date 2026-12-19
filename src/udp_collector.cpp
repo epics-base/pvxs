@@ -262,12 +262,26 @@ bool UDPCollector::handle_one(const IfaceMap::Current& ifinfo)
         return true;
     }
 
+    srcIface = nullptr;
     auto ifit(ifinfo.byIndex.find(rx.dstif));
-    if(ifit==ifinfo.byIndex.end()) {
+    if(ifit!=ifinfo.byIndex.end()) {
+        srcIface = &ifit->second;
+
+    } else if(origDest.isLO()) {
+        // Some hosts route loopback traffic through an interface which has no address of its own.
+        // eg. WSL2 with networkingMode=mirrored delivers 127.0.0.1 via "loopback0",
+        // while the address is assigned to "lo".  Attribute to the interface owning the address.
+        auto ait(ifinfo.byAddr.find(origDest));
+        if(ait!=ifinfo.byAddr.end() && !ait->second.second) {
+            srcIface = ait->second.first;
+            log_debug_printf(logio, "UDP to %s via iface index %u, attributed to %s\n",
+                             origDest.tostring().c_str(), unsigned(rx.dstif), srcIface->name.c_str());
+        }
+    }
+    if(!srcIface) {
         log_debug_printf(logio, "Ignore UDP from as yet unknown iface index %u\n", unsigned(rx.dstif));
         return true;
     }
-    srcIface = &ifit->second;
 
     replySrc->in.sin_family = replyDest->in.sin_family = AF_UNSPEC; // spoil, will be set later
 
