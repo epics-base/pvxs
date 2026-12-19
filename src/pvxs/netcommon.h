@@ -6,17 +6,74 @@
 #ifndef PVXS_NETCOMMON_H
 #define PVXS_NETCOMMON_H
 
-#if !defined(PVXS_CLIENT_H) && !defined(PVXS_SERVER_H)
-#  error Include <pvxs/client.h> or <pvxs/server.h>  Do not include netcommon.h directly
+#if !defined(PVXS_CLIENT_H) && !defined(PVXS_SERVER_H) && !defined(PVXS_SRVCOMMON_H)
+#  error Do not include netcommon.h directly
 #endif
 
 #include <string>
+#include <set>
 #include <list>
 #include <memory>
+#include <vector>
 
 #include <pvxs/version.h>
 
 namespace pvxs {
+
+/** Credentials presented by a client or server.
+ *
+ * Typically accessed through client::ServerCredentials or server::ClientCredentials.
+ *
+ * Primarily a way of presenting peer address and a remote account name.
+ * The ``method`` gives the authentication sub-protocol used and is presently one of:
+ *
+ * - "x509" - Peer certificate.  Common Names of root CA and peer used as authority and account.
+ * - "ca" - Client provided account name.
+ * - "anonymous" - Client provided no credentials.  account will also be "anonymous".
+ *
+ * @since UNRELEASED Members split from ClientCredentials.
+ */
+struct PVXS_API PeerCredentials {
+    virtual ~PeerCredentials();
+    //! Peer address (eg. numeric IPv4)
+    std::string peer;
+    //! The local interface address (eg. numeric IPv4) through which this client is connected.
+    //! May be a wildcard address (eg. 0.0.0.0) if the receiving socket is so bound.
+    std::string iface;
+    //! How account was authenticated. ("anonymous", "ca", or "x509")
+    std::string method;
+    //! Who vouches for this account.
+    //!
+    //! Empty for "anonymous" and "ca" methods.
+    //! For "x509" method, common name of the root CA.
+    //! @since UNRELEASED
+    std::string authority;
+    //! Remote user account name.  Meaning depends upon method.
+    std::string account;
+    /** Lookup (locally) roles associated with the account.
+     *
+     * On *nix targets this is the list of primary and secondary groups
+     * in which the account is a member.
+     * On Windows targets this returns the list of local groups for the account.
+     * On other targets, an empty list is returned.
+     *
+     * \since UNRELEASED Prefer rolesConst() to avoid extra allocation.
+     */
+    std::set<std::string> roles() const;
+    /** Lookup (locally) roles associated with the account.
+     *
+     * \returns a pointer to a set of strings.  Never NULL.
+     *
+     * \copydetails roles()
+     *
+     * \since UNRELEASED
+     */
+    virtual std::shared_ptr<const std::set<std::string>> rolesConst() const =0;
+};
+
+PVXS_API
+std::ostream& operator<<(std::ostream&, const PeerCredentials&);
+
 namespace impl {
 struct Report;
 struct ReportInfo;
@@ -74,7 +131,20 @@ struct PVXS_API ReportInfo {
     virtual ~ReportInfo();
 };
 
-#endif
+#endif // PVXS_EXPERT_API_ENABLED
+
+struct PVXS_API ConfigCommon {
+    virtual ~ConfigCommon() =0;
+
+    //! TCP port to bind.  Default is 5075.  May be zero.
+    unsigned short tcp_port = 5075;
+    //! UDP port to bind.  Default is 5076.  May be zero, cf. Server::config() to find allocated port.
+    unsigned short udp_port = 5076;
+
+    //! Inactivity timeout interval for TCP connections.  (seconds)
+    //! @since 0.2.0
+    double tcpTimeout = 40.0;
+};
 
 } // namespace impl
 } // namespace pvxs

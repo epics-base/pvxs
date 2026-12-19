@@ -218,6 +218,14 @@ public:
 PVXS_API
 void osdGetRoles(const std::string& account, std::set<std::string>& roles);
 
+class RolesCache final {
+    mutable epicsMutex lock;
+    mutable std::string account;
+    mutable std::shared_ptr<const std::set<std::string>> _roles;
+public:
+    std::shared_ptr<const std::set<std::string>> rolesFor(const std::string& account) const;
+};
+
 void logger_shutdown();
 
 // std::max() isn't constexpr until c++14 :(

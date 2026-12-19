@@ -14,6 +14,10 @@
 
 #include <pvxs/log.h>
 #include "serverconn.h"
+#include "utilpvt.h"
+
+typedef epicsGuard<epicsMutex> Guard;
+typedef epicsGuardRelease<epicsMutex> UnGuard;
 
 // limit on size of TX buffer above which we suspend RX.
 // defined as multiple of OS socket TX buffer size
@@ -25,23 +29,47 @@ DEFINE_INST_COUNTER(ServerChannelControl);
 DEFINE_INST_COUNTER(ServerChan);
 DEFINE_INST_COUNTER(ServerConn);
 DEFINE_INST_COUNTER(ServerSource);
+
+struct ClientCredentialsImpl final : public server::ClientCredentials {
+    RolesCache rcache;
+
+    explicit
+    ClientCredentialsImpl(const std::string& peer)
+    {
+        this->peer = peer;
+    }
+    explicit
+    ClientCredentialsImpl(const server::ClientCredentials& cc)
+        :server::ClientCredentials(cc)
+    {}
+    virtual ~ClientCredentialsImpl() {}
+    virtual std::shared_ptr<const std::set<std::string>> rolesConst() const override {
+        return rcache.rolesFor(method!="anonymous" ? account : std::string());
+    }
+};
+}// impl
+
+PeerCredentials::~PeerCredentials() {}
+
+std::set<std::string> PeerCredentials::roles() const
+{
+    auto ret(rolesConst());
+    return *ret;
 }
+
+std::ostream& operator<<(std::ostream& strm, const PeerCredentials& cred)
+{
+    strm<<cred.method;
+    if(!cred.authority.empty())
+        strm<<"/"<<cred.authority;
+    strm<<"/"<<cred.account<<"@"<<cred.peer;
+    return strm;
+}
+
 namespace server {
 
 DEFINE_INST_COUNTER2(Server::Pvt, ServerPvt);
 
-std::set<std::string> ClientCredentials::roles() const
-{
-    std::set<std::string> ret;
-    osdGetRoles(account, ret);
-    return ret;
-}
-
-std::ostream& operator<<(std::ostream& strm, const ClientCredentials& cred)
-{
-    strm<<cred.method<<"/"<<cred.account<<"@"<<cred.peer;
-    return strm;
-}
 }} // namespace pvxs::server
 
 namespace pvxs {namespace impl {
@@ -71,8 +99,7 @@ ServerConn::ServerConn(ServIface* iface, evutil_socket_t sock, struct sockaddr *
     }
 
     {
-        auto cred(std::make_shared<server::ClientCredentials>());
-        cred->peer = peerName;
+        auto cred(std::make_shared<server::ClientCredentialsImpl>(peerName));
         cred->iface = iface->name;
         // paranoia placeholder prior to handle_CONNECTION_VALIDATION()
         cred->method = cred->account = "anonymous";
@@ -218,7 +245,7 @@ void ServerConn::handle_CONNECTION_VALIDATION()
                        peerName.c_str(), selected.c_str(),
                        std::string(SB()<<auth).c_str());
 
-            auto C(std::make_shared<server::ClientCredentials>(*cred));
+            auto C(std::make_shared<ClientCredentialsImpl>(*cred));
 
             if(selected=="ca") {
                 auth["user"].as<std::string>([&C, &selected](const std::string& user) {
